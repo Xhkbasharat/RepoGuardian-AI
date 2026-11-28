@@ -36,38 +36,118 @@ PLACEHOLDERS = {
     "placeholder",
 }
 
+SQL_KEYWORDS = ("SELECT ", "INSERT ", "UPDATE ", "DELETE ")
+
 
 class RuleVisitor(ast.NodeVisitor):
     def __init__(self, path: Path):
         self.path = path
         self.findings = []
 
-    def visit_Call(self, node):
-        if isinstance(node.func, ast.Name) and node.func.id in {"eval", "exec"}:
-            self.findings.append(
-                Finding(
-                    "RG-PY001",
-                    "HIGH",
-                    "Dynamic code execution detected",
-                    str(self.path),
-                    node.lineno,
-                    "Avoid eval/exec; use safe alternatives.",
-                )
+    def add_finding(self, rule_id, severity, message, line, recommendation):
+        self.findings.append(
+            Finding(
+                rule_id,
+                severity,
+                message,
+                str(self.path),
+                line,
+                recommendation,
             )
+        )
+
+    def visit_Call(self, node):
+        # RG-PY001: Dynamic code execution
+        if isinstance(node.func, ast.Name) and node.func.id in {"eval", "exec"}:
+            self.add_finding(
+                "RG-PY001",
+                "HIGH",
+                "Dynamic code execution detected",
+                node.lineno,
+                "Avoid eval/exec; use safe alternatives.",
+            )
+
+        # RG-SEC003: Unsafe pickle deserialization
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"load", "loads"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "pickle"
+        ):
+            self.add_finding(
+                "RG-SEC003",
+                "HIGH",
+                "Unsafe pickle deserialization detected",
+                node.lineno,
+                "Avoid loading untrusted pickle data; use a safer data format.",
+            )
+
+        # RG-SEC004: Weak hashing
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"md5", "sha1"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "hashlib"
+        ):
+            self.add_finding(
+                "RG-SEC004",
+                "MEDIUM",
+                "Weak hashing algorithm detected",
+                node.lineno,
+                "Use SHA-256 or a stronger algorithm where cryptographic security is required.",
+            )
+
+        # RG-SEC002: SQL string formatting with .format()
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "format"
+            and isinstance(node.func.value, ast.Constant)
+            and isinstance(node.func.value.value, str)
+        ):
+            query = node.func.value.value.upper()
+
+            if any(keyword in query for keyword in SQL_KEYWORDS):
+                self.add_finding(
+                    "RG-SEC002",
+                    "HIGH",
+                    "Possible SQL injection through string formatting",
+                    node.lineno,
+                    "Use parameterized SQL queries instead of formatting query strings.",
+                )
+
+        self.generic_visit(node)
+
+    def visit_BinOp(self, node):
+        # RG-SEC002: SQL string concatenation or percent formatting
+        if (
+            isinstance(node.op, (ast.Mod, ast.Add))
+            and isinstance(node.left, ast.Constant)
+            and isinstance(node.left.value, str)
+        ):
+            query = node.left.value.upper()
+
+            if any(keyword in query for keyword in SQL_KEYWORDS):
+                self.add_finding(
+                    "RG-SEC002",
+                    "HIGH",
+                    "Possible SQL injection through string construction",
+                    node.lineno,
+                    "Use parameterized SQL queries instead of string construction.",
+                )
+
         self.generic_visit(node)
 
     def visit_ExceptHandler(self, node):
+        # RG-PY005: Bare except
         if node.type is None:
-            self.findings.append(
-                Finding(
-                    "RG-PY005",
-                    "LOW",
-                    "Bare except catches every exception",
-                    str(self.path),
-                    node.lineno,
-                    "Catch specific exception types instead.",
-                )
+            self.add_finding(
+                "RG-PY005",
+                "LOW",
+                "Bare except catches every exception",
+                node.lineno,
+                "Catch specific exception types instead.",
             )
+
         self.generic_visit(node)
 
 
@@ -81,6 +161,7 @@ def scan_file(path):
 
     findings = []
 
+    # RG-SEC001: Hardcoded secrets
     for line_number, line in enumerate(source.splitlines(), start=1):
         for rule_id, severity, pattern in SECRET_PATTERNS:
             match = pattern.search(line)
@@ -88,7 +169,9 @@ def scan_file(path):
             if not match:
                 continue
 
-            secret_value = match.group(2) if match.lastindex else match.group(0)
+            secret_value = (
+                match.group(2) if match.lastindex else match.group(0)
+            )
 
             if secret_value.lower() in PLACEHOLDERS:
                 continue
@@ -105,6 +188,7 @@ def scan_file(path):
             )
             break
 
+    # Run AST-based checks
     try:
         tree = ast.parse(source, filename=str(path))
     except SyntaxError:
@@ -112,6 +196,6 @@ def scan_file(path):
 
     visitor = RuleVisitor(path)
     visitor.visit(tree)
-
     findings.extend(visitor.findings)
+
     return findings
