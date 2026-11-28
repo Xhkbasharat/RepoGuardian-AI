@@ -137,6 +137,34 @@ class RuleVisitor(ast.NodeVisitor):
 
         self.generic_visit(node)
 
+    def visit_JoinedStr(self, node):
+        # RG-SEC002: SQL queries constructed with f-strings
+        has_sql_keyword = any(
+            isinstance(value, ast.Constant)
+            and isinstance(value.value, str)
+            and any(
+                keyword in value.value.upper()
+                for keyword in SQL_KEYWORDS
+            )
+            for value in node.values
+        )
+
+        has_variable = any(
+            isinstance(value, ast.FormattedValue)
+            for value in node.values
+        )
+
+        if has_sql_keyword and has_variable:
+            self.add_finding(
+                "RG-SEC002",
+                "HIGH",
+                "Possible SQL injection through f-string construction",
+                node.lineno,
+                "Use parameterized SQL queries instead of f-strings.",
+            )
+
+        self.generic_visit(node)
+
     def visit_ExceptHandler(self, node):
         # RG-PY005: Bare except
         if node.type is None:

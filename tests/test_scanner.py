@@ -57,3 +57,89 @@ def test_ignores_secret_placeholders(tmp_path: Path):
 
     assert count == 1
     assert not any(f.rule_id == "RG-SEC001" for f in findings)
+
+
+def test_detects_unsafe_pickle(tmp_path: Path):
+    sample = tmp_path / "unsafe.py"
+    sample.write_text(
+        "import pickle\n"
+        "data = pickle.loads(user_data)\n",
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC003" for f in findings)
+
+
+def test_detects_weak_hashing(tmp_path: Path):
+    sample = tmp_path / "weak.py"
+    sample.write_text(
+        "import hashlib\n"
+        "hashlib.md5(data)\n",
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC004" for f in findings)
+
+
+def test_detects_sql_string_formatting(tmp_path: Path):
+    sample = tmp_path / "sql.py"
+    sample.write_text(
+        'query = "SELECT * FROM users WHERE id = %s" % user_id\n',
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC002" for f in findings)
+
+
+def test_detects_sql_format_method(tmp_path: Path):
+    sample = tmp_path / "sql_format.py"
+    sample.write_text(
+        'query = "SELECT * FROM users WHERE id = {}".format(user_id)\n',
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC002" for f in findings)
+
+
+def test_detects_pickle_load(tmp_path: Path):
+    sample = tmp_path / "pickle_load.py"
+    sample.write_text(
+        "import pickle\n"
+        "data = pickle.load(file_object)\n",
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC003" for f in findings)
+
+
+def test_detects_sha1_hashing(tmp_path: Path):
+    sample = tmp_path / "sha1.py"
+    sample.write_text(
+        "import hashlib\n"
+        "hashlib.sha1(data)\n",
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC004" for f in findings)
+def test_detects_sql_f_string(tmp_path: Path):
+    sample = tmp_path / "sql_fstring.py"
+    sample.write_text(
+        'query = f"SELECT * FROM users WHERE id = {user_id}"\n',
+        encoding="utf-8",
+    )
+
+    _, findings = scan(tmp_path)
+
+    assert any(f.rule_id == "RG-SEC002" for f in findings)
