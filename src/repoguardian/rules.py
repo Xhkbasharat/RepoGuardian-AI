@@ -1,7 +1,40 @@
+
 import ast
+import re
 from pathlib import Path
 
 from .models import Finding
+
+SECRET_PATTERNS = [
+    (
+        "RG-SEC001",
+        "HIGH",
+        re.compile(
+            r"""(?i)\b(api[_-]?key|secret[_-]?key|access[_-]?token|password)\b"""
+            r"""\s*[:=]\s*["']([^"']{8,})["']"""
+        ),
+    ),
+    (
+        "RG-SEC001",
+        "HIGH",
+        re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    ),
+    (
+        "RG-SEC001",
+        "HIGH",
+        re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    ),
+]
+
+PLACEHOLDERS = {
+    "your_api_key",
+    "your_secret_key",
+    "your_password",
+    "change_me",
+    "changeme",
+    "example",
+    "placeholder",
+}
 
 
 class RuleVisitor(ast.NodeVisitor):
@@ -43,10 +76,42 @@ def scan_file(path):
 
     try:
         source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(path))
-    except (OSError, UnicodeError, SyntaxError):
+    except (OSError, UnicodeError):
         return []
+
+    findings = []
+
+    for line_number, line in enumerate(source.splitlines(), start=1):
+        for rule_id, severity, pattern in SECRET_PATTERNS:
+            match = pattern.search(line)
+
+            if not match:
+                continue
+
+            secret_value = match.group(2) if match.lastindex else match.group(0)
+
+            if secret_value.lower() in PLACEHOLDERS:
+                continue
+
+            findings.append(
+                Finding(
+                    rule_id,
+                    severity,
+                    "Possible hardcoded secret detected",
+                    str(path),
+                    line_number,
+                    "Move secrets to environment variables or a secret manager.",
+                )
+            )
+            break
+
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return findings
 
     visitor = RuleVisitor(path)
     visitor.visit(tree)
-    return visitor.findings
+
+    findings.extend(visitor.findings)
+    return findings

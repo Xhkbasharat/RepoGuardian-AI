@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from .rules import scan_file
@@ -11,11 +12,11 @@ def scan(target):
     if target.is_file():
         files = [target] if target.suffix == ".py" else []
     elif target.is_dir():
-        files = [
+        files = sorted(
             path
             for path in target.rglob("*.py")
             if not any(part in EXCLUDED for part in path.parts)
-        ]
+        )
     else:
         raise FileNotFoundError(f"Target does not exist: {target}")
 
