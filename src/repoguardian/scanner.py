@@ -2,7 +2,6 @@ from pathlib import Path
 
 from .rules import scan_file
 
-
 EXCLUDED = {".git", ".venv", "venv", "__pycache__"}
 
 
