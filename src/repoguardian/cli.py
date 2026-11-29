@@ -28,6 +28,12 @@ def main(argv=None):
     )
 
     parser.add_argument(
+        "--severity",
+        choices=["HIGH", "MEDIUM", "LOW"],
+        help="Show only findings with the selected severity",
+    )
+
+    parser.add_argument(
         "--output",
         help="Optional file path for saving the report",
     )
@@ -37,10 +43,21 @@ def main(argv=None):
     try:
         files_scanned, findings = scan(args.target)
 
+        # Filter findings by severity
+        if args.severity:
+            findings = [
+                finding
+                for finding in findings
+                if finding.severity == args.severity
+            ]
+
+        # Generate report
         if args.format == "json":
             report = render_json(files_scanned, findings)
+
         elif args.format == "markdown":
             report = render_markdown(files_scanned, findings)
+
         else:
             lines = [
                 "RepoGuardian AI Scan Report",
@@ -50,18 +67,23 @@ def main(argv=None):
             ]
 
             for finding in findings:
-                lines.extend([
-                    f"[{finding.severity}] {finding.rule_id}",
-                    f"  File: {finding.path}:{finding.line}",
-                    f"  Issue: {finding.message}",
-                    f"  Fix: {finding.recommendation}",
-                    "",
-                ])
+                lines.extend(
+                    [
+                        f"[{finding.severity}] {finding.rule_id}",
+                        f"  File: {finding.path}:{finding.line}",
+                        f"  Issue: {finding.message}",
+                        f"  Fix: {finding.recommendation}",
+                        "",
+                    ]
+                )
 
             report = "\n".join(lines)
 
         if args.output:
-            Path(args.output).write_text(report + "\n", encoding="utf-8")
+            Path(args.output).write_text(
+                report + "\n",
+                encoding="utf-8",
+            )
             print(f"Report saved to {args.output}")
         else:
             print(report)
@@ -75,4 +97,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
