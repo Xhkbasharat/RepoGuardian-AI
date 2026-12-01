@@ -1,7 +1,9 @@
 import ast
+import builtins
 import difflib
 import hashlib
 import os
+import textwrap
 from pathlib import Path
 
 from .ai_explainer import (
@@ -44,7 +46,8 @@ SECURITY REQUIREMENTS:
 4. Do not invent unavailable code.
 5. Do not claim the fix has been tested.
 6. Replace only the reported finding line.
-7. If a safe replacement cannot be determined, say so.
+7. Prefer names and imports already available in the source.
+8. If a safe replacement cannot be determined, say so.
 
 Return exactly these sections:
 
@@ -86,6 +89,74 @@ def _extract_replacement(response: str) -> str:
         raise PatchGeneratorError("Replacement code is empty.")
 
     return replacement
+
+
+def _defined_names(tree: ast.AST) -> set[str]:
+    names = set(dir(builtins))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(
+            node.ctx, (ast.Store, ast.Param)
+        ):
+            names.add(node.id)
+
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+
+        elif isinstance(
+            node,
+            (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef),
+        ):
+            names.add(node.name)
+
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+
+    return names
+
+
+def _find_unresolved_names(
+    original_text: str,
+    proposed_text: str,
+    finding_line: int,
+    replacement: str,
+) -> list[str]:
+    try:
+        original_tree = ast.parse(original_text)
+        proposed_tree = ast.parse(proposed_text)
+        replacement_tree = ast.parse(textwrap.dedent(replacement))
+    except SyntaxError as error:
+        raise PatchGeneratorError(
+            f"Could not analyze proposed names: {error.msg}."
+        ) from error
+
+    original_line_names = {
+        node.id
+        for node in ast.walk(original_tree)
+        if isinstance(node, ast.Name)
+        and isinstance(node.ctx, ast.Load)
+        and node.lineno == finding_line
+    }
+
+    replacement_names = {
+        node.id
+        for node in ast.walk(replacement_tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    }
+
+    new_names = replacement_names - original_line_names
+    available_names = _defined_names(proposed_tree)
+
+    return sorted(new_names - available_names)
 
 
 def generate_patch(
@@ -183,6 +254,20 @@ def generate_patch(
             f"{error.msg} at line {error.lineno}."
         ) from error
 
+    unresolved_names = _find_unresolved_names(
+        original_text,
+        proposed_text,
+        finding.line,
+        replacement,
+    )
+
+    if unresolved_names:
+        raise PatchGeneratorError(
+            "Proposed replacement introduces undefined name(s): "
+            f"{', '.join(unresolved_names)}. "
+            "The replacement may require an import or definition."
+        )
+
     diff = difflib.unified_diff(
         original_text.splitlines(keepends=True),
         proposed_text.splitlines(keepends=True),
@@ -201,6 +286,9 @@ def generate_patch(
         f"Patch preview for {source_path.name}\n"
         "Original file remains unchanged.\n"
         "Python syntax validation passed.\n"
-        "Source integrity check passed.\n\n"
+        "Static name-resolution check passed.\n"
+        "Source integrity check passed.\n"
+        "WARNING: Behavioral equivalence has not been verified. "
+        "Review and test the proposed change before applying it.\n\n"
         f"{patch_text}"
     )
