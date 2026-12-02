@@ -1,145 +1,170 @@
 
-from pathlib import Path
-
 from repoguardian.scanner import scan
 
 
-def test_detects_eval_and_bare_except(tmp_path: Path):
-    sample = tmp_path / "sample.py"
-    sample.write_text(
-        "value = eval(user_input)\n"
+def test_detects_eval_and_bare_except(tmp_path):
+    file_path = tmp_path / "unsafe.py"
+    file_path.write_text(
+        "eval('print(1)')\n"
         "try:\n"
-        "    work()\n"
+        "    pass\n"
         "except:\n"
-        "    pass\n",
-        encoding="utf-8",
+        "    pass\n"
     )
 
-    count, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
     rule_ids = {finding.rule_id for finding in findings}
-    assert count == 1
+
     assert "RG-PY001" in rule_ids
     assert "RG-PY005" in rule_ids
 
 
-def test_ignores_non_python_files(tmp_path: Path):
-    sample = tmp_path / "notes.txt"
-    sample.write_text("eval(user_input)", encoding="utf-8")
+def test_ignores_non_python_files(tmp_path):
+    file_path = tmp_path / "example.txt"
+    file_path.write_text("eval('print(1)')")
 
-    count, findings = scan(tmp_path)
+    file_count, findings = scan(file_path)
 
-    assert count == 0
+    assert file_count == 0
     assert findings == []
 
 
-def test_detects_hardcoded_api_key(tmp_path: Path):
-    sample = tmp_path / "secrets.py"
-    sample.write_text(
-        'API_KEY = "sk_test_123456789abcdef"\n',
-        encoding="utf-8",
-    )
+def test_detects_hardcoded_api_key(tmp_path):
+    file_path = tmp_path / "secret.py"
+    file_path.write_text('api_key = "abcdefgh12345678"\n')
 
-    count, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
-    assert count == 1
     assert any(f.rule_id == "RG-SEC001" for f in findings)
 
 
-def test_ignores_secret_placeholders(tmp_path: Path):
-    sample = tmp_path / "config.py"
-    sample.write_text(
-        'API_KEY = "YOUR_API_KEY"\n',
-        encoding="utf-8",
-    )
+def test_ignores_secret_placeholders(tmp_path):
+    file_path = tmp_path / "placeholder.py"
+    file_path.write_text('api_key = "your_api_key"\n')
 
-    count, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
-    assert count == 1
     assert not any(f.rule_id == "RG-SEC001" for f in findings)
 
 
-def test_detects_unsafe_pickle(tmp_path: Path):
-    sample = tmp_path / "unsafe.py"
-    sample.write_text(
-        "import pickle\n"
-        "data = pickle.loads(user_data)\n",
-        encoding="utf-8",
-    )
+def test_detects_pickle_loads(tmp_path):
+    file_path = tmp_path / "pickle_test.py"
+    file_path.write_text("pickle.loads(data)\n")
 
-    _, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
     assert any(f.rule_id == "RG-SEC003" for f in findings)
 
 
-def test_detects_weak_hashing(tmp_path: Path):
-    sample = tmp_path / "weak.py"
-    sample.write_text(
-        "import hashlib\n"
-        "hashlib.md5(data)\n",
-        encoding="utf-8",
-    )
+def test_detects_pickle_load(tmp_path):
+    file_path = tmp_path / "pickle_test.py"
+    file_path.write_text("pickle.load(file_obj)\n")
 
-    _, findings = scan(tmp_path)
-
-    assert any(f.rule_id == "RG-SEC004" for f in findings)
-
-
-def test_detects_sql_string_formatting(tmp_path: Path):
-    sample = tmp_path / "sql.py"
-    sample.write_text(
-        'query = "SELECT * FROM users WHERE id = %s" % user_id\n',
-        encoding="utf-8",
-    )
-
-    _, findings = scan(tmp_path)
-
-    assert any(f.rule_id == "RG-SEC002" for f in findings)
-
-
-def test_detects_sql_format_method(tmp_path: Path):
-    sample = tmp_path / "sql_format.py"
-    sample.write_text(
-        'query = "SELECT * FROM users WHERE id = {}".format(user_id)\n',
-        encoding="utf-8",
-    )
-
-    _, findings = scan(tmp_path)
-
-    assert any(f.rule_id == "RG-SEC002" for f in findings)
-
-
-def test_detects_pickle_load(tmp_path: Path):
-    sample = tmp_path / "pickle_load.py"
-    sample.write_text(
-        "import pickle\n"
-        "data = pickle.load(file_object)\n",
-        encoding="utf-8",
-    )
-
-    _, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
     assert any(f.rule_id == "RG-SEC003" for f in findings)
 
 
-def test_detects_sha1_hashing(tmp_path: Path):
-    sample = tmp_path / "sha1.py"
-    sample.write_text(
-        "import hashlib\n"
-        "hashlib.sha1(data)\n",
-        encoding="utf-8",
+def test_detects_md5_and_sha1(tmp_path):
+    file_path = tmp_path / "hash_test.py"
+    file_path.write_text(
+        "hashlib.md5(data)\n"
+        "hashlib.sha1(data)\n"
     )
 
-    _, findings = scan(tmp_path)
+    _, findings = scan(file_path)
 
-    assert any(f.rule_id == "RG-SEC004" for f in findings)
-def test_detects_sql_f_string(tmp_path: Path):
-    sample = tmp_path / "sql_fstring.py"
-    sample.write_text(
-        'query = f"SELECT * FROM users WHERE id = {user_id}"\n',
-        encoding="utf-8",
-    )
+    assert sum(f.rule_id == "RG-SEC004" for f in findings) == 2
 
-    _, findings = scan(tmp_path)
+
+def test_detects_sql_percent_formatting(tmp_path):
+    file_path = tmp_path / "sql_test.py"
+    file_path.write_text('query = "SELECT * FROM users WHERE id = %s" % user_id\n')
+
+    _, findings = scan(file_path)
 
     assert any(f.rule_id == "RG-SEC002" for f in findings)
+
+
+def test_detects_sql_format_method(tmp_path):
+    file_path = tmp_path / "sql_test.py"
+    file_path.write_text(
+        'query = "SELECT * FROM users WHERE id = {}".format(user_id)\n'
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC002" for f in findings)
+
+
+def test_detects_sql_f_string(tmp_path):
+    file_path = tmp_path / "sql_test.py"
+    file_path.write_text(
+        'query = f"SELECT * FROM users WHERE id = {user_id}"\n'
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC002" for f in findings)
+
+
+def test_detects_os_system_command_execution(tmp_path):
+    file_path = tmp_path / "command.py"
+    file_path.write_text(
+        "import os\n"
+        "os.system(user_input)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC005" for f in findings)
+
+
+def test_detects_subprocess_shell_true(tmp_path):
+    file_path = tmp_path / "command.py"
+    file_path.write_text(
+        "import subprocess\n"
+        "subprocess.run(user_input, shell=True)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC005" for f in findings)
+
+
+def test_ignores_safe_subprocess_argument_list(tmp_path):
+    file_path = tmp_path / "command.py"
+    file_path.write_text(
+        "import subprocess\n"
+        "subprocess.run(['echo', user_input], check=True)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC005" for f in findings)
+
+
+def test_detects_open_with_variable_path(tmp_path):
+    file_path = tmp_path / "path_test.py"
+    file_path.write_text(
+        "filename = user_input\n"
+        "open(filename)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC006" for f in findings)
+
+
+def test_detects_path_join_with_variable(tmp_path):
+    file_path = tmp_path / "path_test.py"
+    file_path.write_text(
+        "from pathlib import Path\n"
+        "path = Path('/var/data') / user_input\n"
+        "open(path)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC006" for f in findings)

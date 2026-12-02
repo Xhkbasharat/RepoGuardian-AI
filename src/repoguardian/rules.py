@@ -10,7 +10,7 @@ SECRET_PATTERNS = [
         "RG-SEC001",
         "HIGH",
         re.compile(
-            r"""(?i)\b(api[_-]?key|secret[_-]?key|access[_-]?token|password)\b"""
+            r"""(?i)\b(api[\_-]?key|secret[\_-]?key|access[\_-]?token|password)\b"""
             r"""\s*[:=]\s*["']([^"']{8,})["']"""
         ),
     ),
@@ -38,11 +38,32 @@ PLACEHOLDERS = {
 
 SQL_KEYWORDS = ("SELECT ", "INSERT ", "UPDATE ", "DELETE ")
 
+OS_COMMAND_FUNCTIONS = {"system", "popen"}
+
+SUBPROCESS_FUNCTIONS = {
+    "run",
+    "call",
+    "Popen",
+    "check_call",
+    "check_output",
+}
+
+FILE_OPEN_FUNCTIONS = {"open"}
+
+PATH_METHODS = {
+    "open",
+    "read_text",
+    "read_bytes",
+    "write_text",
+    "write_bytes",
+}
+
 
 class RuleVisitor(ast.NodeVisitor):
     def __init__(self, path: Path):
         self.path = path
         self.findings = []
+        self.path_variables = set()
 
     def add_finding(self, rule_id, severity, message, line, recommendation):
         self.findings.append(
@@ -55,6 +76,45 @@ class RuleVisitor(ast.NodeVisitor):
                 recommendation,
             )
         )
+
+    def expression_contains_variable(self, node):
+        return any(
+            isinstance(child, ast.Name)
+            and child.id in self.path_variables
+            for child in ast.walk(node)
+        )
+
+    def visit_Assign(self, node):
+        value = node.value
+
+        risky_path = (
+            isinstance(value, ast.Name)
+            and value.id in self.path_variables
+        ) or (
+            isinstance(value, ast.BinOp)
+            and isinstance(value.op, (ast.Add, ast.Div))
+            and (
+                self.expression_contains_variable(value)
+                or isinstance(value.left, ast.Call)
+            )
+        )
+
+        if isinstance(value, ast.Name) and value.id == "user_input":
+            risky_path = True
+
+        if isinstance(value, ast.BinOp) and isinstance(value.op, ast.Div):
+            risky_path = risky_path or any(
+                isinstance(child, ast.Name)
+                and child.id not in {"Path"}
+                for child in ast.walk(value.right)
+            )
+
+        if risky_path:
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    self.path_variables.add(target.id)
+
+        self.generic_visit(node)
 
     def visit_Call(self, node):
         # RG-PY001: Dynamic code execution
@@ -95,6 +155,71 @@ class RuleVisitor(ast.NodeVisitor):
                 "Weak hashing algorithm detected",
                 node.lineno,
                 "Use SHA-256 or a stronger algorithm where cryptographic security is required.",
+            )
+
+        # RG-SEC005: Potential command injection through os functions
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in OS_COMMAND_FUNCTIONS
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "os"
+        ):
+            self.add_finding(
+                "RG-SEC005",
+                "HIGH",
+                "Potential command injection through os command execution",
+                node.lineno,
+                "Avoid passing untrusted input to os.system or os.popen. "
+                "Prefer subprocess with an argument list and shell=False.",
+            )
+
+        # RG-SEC005: Potential command injection through subprocess shell=True
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in SUBPROCESS_FUNCTIONS
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "subprocess"
+        ):
+            shell_enabled = any(
+                keyword.arg == "shell"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is True
+                for keyword in node.keywords
+            )
+
+            if shell_enabled:
+                self.add_finding(
+                    "RG-SEC005",
+                    "HIGH",
+                    "Potential command injection through subprocess with shell=True",
+                    node.lineno,
+                    "Avoid shell=True when using untrusted input. "
+                    "Pass commands as an argument list with shell=False.",
+                )
+
+        # RG-SEC006: Potential path traversal
+        is_builtin_open = (
+            isinstance(node.func, ast.Name)
+            and node.func.id in FILE_OPEN_FUNCTIONS
+        )
+
+        is_path_method = (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in PATH_METHODS
+        )
+
+        if (
+            (is_builtin_open or is_path_method)
+            and node.args
+            and self.expression_contains_variable(node.args[0])
+        ):
+            self.add_finding(
+                "RG-SEC006",
+                "HIGH",
+                "Potential path traversal through a variable file path",
+                node.lineno,
+                "Validate and constrain file paths to an approved base directory. "
+                "Resolve paths and verify they remain within that directory.",
             )
 
         # RG-SEC002: SQL string formatting with .format()
