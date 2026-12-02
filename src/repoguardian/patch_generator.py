@@ -1,3 +1,4 @@
+
 import ast
 import builtins
 import difflib
@@ -12,7 +13,7 @@ from .ai_explainer import (
     _generate_response,
     _get_source_context,
 )
-from .models import Finding
+from .models import Finding, PatchProposal
 
 
 class PatchGeneratorError(Exception):
@@ -159,11 +160,13 @@ def _find_unresolved_names(
     return sorted(new_names - available_names)
 
 
-def generate_patch(
+def build_patch_proposal(
     finding: Finding,
     api_key: str | None = None,
     model: str | None = None,
-) -> str:
+) -> PatchProposal:
+    """Generate and validate a structured patch proposal without applying it."""
+
     if finding.rule_id == "RG-SEC001":
         raise PatchGeneratorError(
             "Patch generation is disabled for secret findings because "
@@ -268,27 +271,40 @@ def generate_patch(
             "The replacement may require an import or definition."
         )
 
-    diff = difflib.unified_diff(
-        original_text.splitlines(keepends=True),
-        proposed_text.splitlines(keepends=True),
-        fromfile=f"a/{source_path.name}",
-        tofile=f"b/{source_path.name}",
+    diff = "".join(
+        difflib.unified_diff(
+            original_text.splitlines(keepends=True),
+            proposed_text.splitlines(keepends=True),
+            fromfile=f"a/{source_path.name}",
+            tofile=f"b/{source_path.name}",
+        )
     )
 
-    patch_text = "".join(diff)
-
-    if not patch_text:
+    if not diff:
         raise PatchGeneratorError(
             "The proposed replacement makes no changes."
         )
 
-    return (
-        f"Patch preview for {source_path.name}\n"
-        "Original file remains unchanged.\n"
-        "Python syntax validation passed.\n"
-        "Static name-resolution check passed.\n"
-        "Source integrity check passed.\n"
-        "WARNING: Behavioral equivalence has not been verified. "
-        "Review and test the proposed change before applying it.\n\n"
-        f"{patch_text}"
+    return PatchProposal(
+        path=str(source_path),
+        original_hash=original_hash,
+        original_text=original_text,
+        proposed_text=proposed_text,
+        diff=diff,
     )
+
+
+def generate_patch(
+    finding: Finding,
+    api_key: str | None = None,
+    model: str | None = None,
+) -> str:
+    """Generate a text preview while preserving the existing CLI interface."""
+
+    proposal = build_patch_proposal(
+        finding,
+        api_key=api_key,
+        model=model,
+    )
+
+    return proposal.preview()

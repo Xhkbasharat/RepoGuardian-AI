@@ -1,10 +1,16 @@
+
 import argparse
 import sys
 from pathlib import Path
 
 from .ai_explainer import GeminiExplainerError, explain_finding
 from .ai_fixer import suggest_fix
-from .patch_generator import PatchGeneratorError, generate_patch
+from .patch_applier import PatchApplierError, apply_patch
+from .patch_generator import (
+    PatchGeneratorError,
+    build_patch_proposal,
+    generate_patch,
+)
 from .report import render_json, render_markdown
 from .scanner import scan
 
@@ -58,6 +64,15 @@ def main(argv=None):
         help="Generate validated AI patch previews for up to five findings",
     )
 
+    parser.add_argument(
+        "--apply-patch-ai",
+        action="store_true",
+        help=(
+            "Generate and interactively apply one AI patch "
+            "after exact APPLY approval"
+        ),
+    )
+
     args = parser.parse_args(argv)
 
     try:
@@ -65,16 +80,24 @@ def main(argv=None):
             args.explain_ai,
             args.fix_ai,
             args.patch_ai,
+            args.apply_patch_ai,
         ]
 
         if sum(ai_options) > 1:
             parser.error(
-                "Use only one of --explain-ai, --fix-ai, or --patch-ai"
+                "Use only one of --explain-ai, --fix-ai, "
+                "--patch-ai, or --apply-patch-ai"
             )
 
         if any(ai_options) and args.format != "text":
             parser.error(
-                "--explain-ai, --fix-ai, and --patch-ai require --format text"
+                "AI options require --format text"
+            )
+
+        if args.apply_patch_ai and args.output:
+            parser.error(
+                "--apply-patch-ai cannot be used with --output; "
+                "the patch preview must be displayed in the terminal"
             )
 
         files_scanned, findings = scan(args.target)
@@ -85,6 +108,60 @@ def main(argv=None):
                 for finding in findings
                 if finding.severity == args.severity
             ]
+
+        if args.apply_patch_ai:
+            if not findings:
+                print("No findings detected. No patch is needed.")
+                return 0
+
+            if len(findings) != 1:
+                print(
+                    f"Found {len(findings)} findings. "
+                    "--apply-patch-ai requires exactly one finding. "
+                    "Narrow the scan or use --severity to filter findings.",
+                    file=sys.stderr,
+                )
+                return 2
+
+            finding = findings[0]
+            proposal = build_patch_proposal(finding)
+
+            print("AI-GENERATED PATCH PREVIEW")
+            print(f"Finding: {finding.rule_id}")
+            print(f"File: {finding.path}:{finding.line}")
+            print(proposal.preview())
+            print()
+            print(
+                "WARNING: Review the proposed change carefully. "
+                "Syntax validation does not prove behavioral equivalence."
+            )
+
+            try:
+                approval = input(
+                    "\nType APPLY exactly to apply this patch: "
+                )
+            except EOFError:
+                print(
+                    "\nNo approval received. Source file was not modified."
+                )
+                return 2
+
+            if approval != "APPLY":
+                print("Approval not received. Patch cancelled.")
+                return 0
+
+            backup = apply_patch(
+                proposal,
+                approval=approval,
+            )
+
+            print("\nPatch applied successfully.")
+            print(f"Backup created: {backup}")
+            print(
+                "Review and test the modified source file. "
+                "The backup has been preserved."
+            )
+            return 0
 
         if args.format == "json":
             report = render_json(files_scanned, findings)
@@ -217,7 +294,12 @@ def main(argv=None):
 
         return 0
 
-    except (OSError, GeminiExplainerError, PatchGeneratorError) as error:
+    except (
+        OSError,
+        GeminiExplainerError,
+        PatchGeneratorError,
+        PatchApplierError,
+    ) as error:
         print(f"RepoGuardian error: {error}", file=sys.stderr)
         return 2
 

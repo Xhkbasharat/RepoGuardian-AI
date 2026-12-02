@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 
 from repoguardian import patch_generator
@@ -55,6 +57,42 @@ def test_generate_patch_returns_diff_without_modifying_file(
     assert "+result = ast.literal_eval(user_input)" in result
     assert "Static name-resolution check passed." in result
     assert "Behavioral equivalence has not been verified." in result
+    assert source.read_text(encoding="utf-8") == original
+
+
+def test_build_patch_proposal_returns_structured_data(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "example.py"
+    original = (
+        "import ast\n"
+        'user_input = input("Expression: ")\n'
+        "result = eval(user_input)\n"
+    )
+    source.write_text(original, encoding="utf-8")
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+    monkeypatch.setattr(
+        patch_generator,
+        "_generate_response",
+        lambda **kwargs: valid_response(),
+    )
+
+    proposal = patch_generator.build_patch_proposal(
+        make_finding(source, line=3)
+    )
+
+    assert proposal.path == str(source)
+    assert proposal.original_hash == hashlib.sha256(
+        original.encode("utf-8")
+    ).hexdigest()
+    assert proposal.original_text == original
+    assert "result = ast.literal_eval(user_input)" in proposal.proposed_text
+    assert "-result = eval(user_input)" in proposal.diff
+    assert "+result = ast.literal_eval(user_input)" in proposal.diff
+    assert "Behavioral equivalence has not been verified." in (
+        proposal.preview()
+    )
     assert source.read_text(encoding="utf-8") == original
 
 
