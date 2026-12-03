@@ -170,6 +170,42 @@ class RuleVisitor(ast.NodeVisitor):
                     "Use yaml.safe_load() when parsing untrusted YAML data.",
                 )
 
+        # RG-SEC008: Insecure TLS/SSL configuration
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"get", "post", "put", "patch", "delete", "head", "options", "request"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "requests"
+        ):
+            verify_disabled = any(
+                keyword.arg == "verify"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is False
+                for keyword in node.keywords
+            )
+            if verify_disabled:
+                self.add_finding(
+                    "RG-SEC008",
+                    "HIGH",
+                    "TLS certificate verification is disabled in an HTTP request",
+                    node.lineno,
+                    "Keep TLS certificate verification enabled. Do not use verify=False in production.",
+                )
+
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "_create_unverified_context"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "ssl"
+        ):
+            self.add_finding(
+                "RG-SEC008",
+                "HIGH",
+                "Unverified SSL context creation detected",
+                node.lineno,
+                "Use ssl.create_default_context() to verify TLS certificates.",
+            )
+
         # RG-SEC004: Weak hashing
         if (
             isinstance(node.func, ast.Attribute)

@@ -215,3 +215,63 @@ def test_ignores_yaml_load_with_safe_loader(tmp_path):
     _, findings = scan(file_path)
 
     assert not any(f.rule_id == "RG-SEC007" for f in findings)
+
+
+def test_detects_requests_get_with_verify_false(tmp_path):
+    file_path = tmp_path / "tls_test.py"
+    file_path.write_text(
+        "import requests\n"
+        "response = requests.get(url, verify=False)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC008" for f in findings)
+
+
+def test_detects_requests_post_with_verify_false(tmp_path):
+    file_path = tmp_path / "tls_test.py"
+    file_path.write_text(
+        "import requests\n"
+        "response = requests.post(url, verify=False)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC008" for f in findings)
+
+
+def test_detects_unverified_ssl_context(tmp_path):
+    file_path = tmp_path / "ssl_test.py"
+    file_path.write_text(
+        "import ssl\n"
+        "context = ssl._create_unverified_context()\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC008" for f in findings)
+
+
+def test_ignores_requests_with_verify_true(tmp_path):
+    file_path = tmp_path / "tls_test.py"
+    file_path.write_text(
+        "import requests\n"
+        "response = requests.get(url, verify=True)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC008" for f in findings)
+
+
+def test_ignores_requests_without_verify_argument(tmp_path):
+    file_path = tmp_path / "tls_test.py"
+    file_path.write_text(
+        "import requests\n"
+        "response = requests.get(url)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC008" for f in findings)
