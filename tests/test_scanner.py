@@ -168,3 +168,50 @@ def test_detects_path_join_with_variable(tmp_path):
     _, findings = scan(file_path)
 
     assert any(f.rule_id == "RG-SEC006" for f in findings)
+
+def test_detects_unsafe_yaml_load(tmp_path):
+    file_path = tmp_path / "yaml_test.py"
+    file_path.write_text(
+        "import yaml\n"
+        "data = yaml.load(stream)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC007" for f in findings)
+
+
+def test_detects_yaml_unsafe_load(tmp_path):
+    file_path = tmp_path / "yaml_test.py"
+    file_path.write_text(
+        "import yaml\n"
+        "data = yaml.unsafe_load(stream)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC007" for f in findings)
+
+
+def test_ignores_safe_yaml_load(tmp_path):
+    file_path = tmp_path / "yaml_test.py"
+    file_path.write_text(
+        "import yaml\n"
+        "data = yaml.safe_load(stream)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC007" for f in findings)
+
+
+def test_ignores_yaml_load_with_safe_loader(tmp_path):
+    file_path = tmp_path / "yaml_test.py"
+    file_path.write_text(
+        "import yaml\n"
+        "data = yaml.load(stream, Loader=yaml.SafeLoader)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC007" for f in findings)

@@ -142,6 +142,34 @@ class RuleVisitor(ast.NodeVisitor):
                 "Avoid loading untrusted pickle data; use a safer data format.",
             )
 
+        # RG-SEC007: Unsafe YAML deserialization
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"load", "unsafe_load"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "yaml"
+        ):
+            safe_loader = False
+            if node.func.attr == "load":
+                loaders = [kw.value for kw in node.keywords if kw.arg == "Loader"]
+                if len(node.args) > 1:
+                    loaders.append(node.args[1])
+                safe_loader = any(
+                    isinstance(loader, ast.Attribute)
+                    and loader.attr in {"SafeLoader", "CSafeLoader"}
+                    and isinstance(loader.value, ast.Name)
+                    and loader.value.id == "yaml"
+                    for loader in loaders
+                )
+            if node.func.attr == "unsafe_load" or not safe_loader:
+                self.add_finding(
+                    "RG-SEC007",
+                    "HIGH",
+                    "Potentially unsafe YAML deserialization detected",
+                    node.lineno,
+                    "Use yaml.safe_load() when parsing untrusted YAML data.",
+                )
+
         # RG-SEC004: Weak hashing
         if (
             isinstance(node.func, ast.Attribute)
