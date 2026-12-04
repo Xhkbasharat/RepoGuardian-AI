@@ -24,6 +24,13 @@ SECRET_PATTERNS = [
         "HIGH",
         re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     ),
+    (
+        "RG-SEC009",
+        "HIGH",
+        re.compile(
+            r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b"
+        ),
+    ),
 ]
 
 PLACEHOLDERS = {
@@ -390,7 +397,16 @@ def scan_file(path):
                 match.group(2) if match.lastindex else match.group(0)
             )
 
-            if secret_value.lower() in PLACEHOLDERS:
+            normalized_secret = secret_value.lower()
+            is_placeholder = normalized_secret in PLACEHOLDERS
+
+            if rule_id == "RG-SEC009":
+                is_placeholder = is_placeholder or any(
+                    placeholder in normalized_secret
+                    for placeholder in PLACEHOLDERS
+                )
+
+            if is_placeholder:
                 continue
 
             findings.append(

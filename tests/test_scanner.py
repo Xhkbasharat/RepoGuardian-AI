@@ -275,3 +275,36 @@ def test_ignores_requests_without_verify_argument(tmp_path):
     _, findings = scan(file_path)
 
     assert not any(f.rule_id == "RG-SEC008" for f in findings)
+
+
+def test_detects_hardcoded_jwt_token(tmp_path):
+    file_path = tmp_path / "jwt_test.py"
+    file_path.write_text(
+        'token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.signature123"\n'
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC009" for f in findings)
+
+
+def test_ignores_ordinary_token_string(tmp_path):
+    file_path = tmp_path / "jwt_test.py"
+    file_path.write_text(
+        'token = "this-is-an-ordinary-token"\n'
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC009" for f in findings)
+
+
+def test_ignores_jwt_placeholder(tmp_path):
+    file_path = tmp_path / "jwt_test.py"
+    file_path.write_text(
+        'token = "eyJplaceholder.eyJplaceholder.eyJplaceholder"\n'
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC009" for f in findings)
