@@ -1,241 +1,453 @@
-# RepoGuardian AI
+# 🛡️ RepoGuardian-AI
 
-**An AI-powered Python security and code health scanner that detects risky code patterns, explains vulnerabilities, and proposes secure fixes.**
+### AI-Powered Python Security Scanner & Intelligent Code Analysis
 
-RepoGuardian AI is an open-source developer tool that combines deterministic static analysis with optional Google Gemini AI assistance.
+<p align="center">
+  <strong>Detect vulnerabilities. Understand risks. Generate safer code.</strong>
+</p>
 
-The scanner works locally without requiring an API key. AI-powered explanations and fix suggestions are optional.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/AI-Google%20Gemini-8E75B2?logo=googlegemini&logoColor=white" alt="Google Gemini">
+  <img src="https://img.shields.io/badge/Tests-57%20passing-success" alt="Tests">
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
+  <img src="https://img.shields.io/badge/Status-v0.3-orange" alt="Version 0.3">
+</p>
 
-> **Status:** MVP / early development. Findings are signals for human review, not proof of exploitability or a substitute for a professional security audit.
+---
 
-## Features
+## 🚀 Overview
 
-- Scan individual Python files or entire directories.
-- Detect potentially dangerous Python patterns.
-- Identify dynamic code execution through `eval()` and `exec()`.
-- Detect bare `except` clauses.
-- Identify hard-coded credential-like strings.
-- Detect potentially unsafe SQL construction.
-- Identify unsafe pickle deserialization.
-- Detect MD5 and SHA1 usage.
-- Generate text, JSON, and Markdown reports.
-- Filter findings by severity.
-- Generate AI-powered security explanations using Google Gemini.
-- Generate AI-proposed secure replacement code.
-- Limit AI processing to five findings per request.
-- Run automated tests through GitHub Actions.
+**RepoGuardian-AI** is an AI-powered Python security analysis tool designed to identify potentially dangerous code patterns, detect security vulnerabilities, and help developers write safer Python applications.
 
-## Installation
+It combines traditional static code analysis with Google's Gemini AI to provide vulnerability explanations, intelligent fix suggestions, and structured patch previews.
 
-Requires Python 3.10 or newer.
+Unlike tools that only report suspicious code, RepoGuardian-AI aims to help developers understand security risks and explore practical remediation strategies.
 
-```bash
-git clone https://github.com/Xhkbasharat/RepoGuardian-AI.git
+### Why RepoGuardian-AI?
 
-cd RepoGuardian-AI
+- Identify potentially vulnerable Python code.
+- Understand why a coding pattern may be dangerous.
+- Receive AI-assisted security explanations.
+- Generate suggested code improvements.
+- Preview proposed patches before applying them.
+- Apply approved patches through a controlled workflow.
 
-python -m venv .venv
+---
 
-# macOS / Linux
-source .venv/bin/activate
+## ✨ Key Features
 
-# Windows PowerShell
-# .venv\Scripts\Activate.ps1
+| Feature | Description |
+|---|---|
+| Static Analysis | Analyzes Python source code without executing the target program |
+| Security Detection | Identifies multiple potentially dangerous coding patterns |
+| Secret Detection | Finds credential-like strings and JWT-like tokens |
+| AI Explanations | Uses Gemini to explain detected vulnerabilities |
+| AI Fix Suggestions | Generates suggested secure replacement code |
+| Patch Preview | Creates structured AI-generated patch proposals |
+| Controlled Patch Application | Requires explicit approval before applying a proposed patch |
+| Security Reports | Supports text, JSON, and Markdown reporting |
+| Severity Filtering | Filters findings by severity |
+| Automated Testing | Uses Pytest and GitHub Actions |
 
-python -m pip install -e ".[dev]"
-```
+---
 
-## Basic usage
+## 🔍 Security Detection Rules
 
-Scan the current directory:
+RepoGuardian-AI includes the following security detection rules:
 
-```bash
-repoguardian .
-```
+| Rule ID | Detection | Severity |
+|---|---|---|
+| RG-SEC001 | Hardcoded secrets and credentials | HIGH |
+| RG-SEC002 | Potential SQL injection | HIGH |
+| RG-SEC003 | Unsafe pickle deserialization | HIGH |
+| RG-SEC004 | Weak hashing algorithms (MD5/SHA1) | MEDIUM |
+| RG-SEC005 | Potential command injection | HIGH |
+| RG-SEC006 | Potential path traversal | HIGH |
+| RG-SEC007 | Unsafe YAML deserialization | HIGH |
+| RG-SEC008 | Insecure TLS/SSL configuration | HIGH |
+| RG-SEC009 | JWT-like hardcoded tokens | HIGH |
 
-Scan a specific Python file:
+Additional Python code-quality checks include:
 
-```bash
-repoguardian example.py
-```
+- Dynamic code execution through `eval()` and `exec()`.
+- Bare exception handling.
 
-Scan a directory:
+**Note:** These are static-analysis heuristics. A finding indicates a potentially risky pattern, not necessarily an exploitable vulnerability.
 
-```bash
-repoguardian ./src
-```
+---
 
-## Report formats
+## 🧠 Gemini AI Integration
 
-Generate JSON:
+RepoGuardian-AI integrates Google's Gemini API to provide additional security analysis.
 
-```bash
-repoguardian . --format json
-```
-
-Generate Markdown:
-
-```bash
-repoguardian . --format markdown
-```
-
-Save a report:
-
-```bash
-repoguardian . --format markdown --output report.md
-```
-
-## Severity filtering
-
-Show only high-severity findings:
-
-```bash
-repoguardian . --severity HIGH
-```
-
-Other supported levels:
-
-```bash
-repoguardian . --severity MEDIUM
-
-repoguardian . --severity LOW
-```
-
-## AI-powered security explanations
-
-RepoGuardian can use Google Gemini to explain detected vulnerabilities.
-
-### 1. Configure your API key
-
-Obtain a Gemini API key from Google AI Studio.
-
-Set it as an environment variable.
-
-macOS / Linux:
-
-```bash
-export GEMINI_API_KEY="your-api-key"
-```
-
-Windows PowerShell:
-
-```powershell
-$env:GEMINI_API_KEY="your-api-key"
-```
-
-Never hard-code API keys in source files or commit them to GitHub.
-
-### 2. Generate explanations
+### AI Security Explanations
 
 ```bash
 repoguardian . --explain-ai
 ```
 
-Gemini provides additional context about the vulnerability, its potential impact, and recommended remediation.
+Gemini can help explain:
 
-## AI-powered secure fix suggestions
+- What the detected issue means.
+- Why the coding pattern may be dangerous.
+- Potential security impact.
+- Recommended remediation.
 
-RepoGuardian can also ask Gemini to propose replacement code for detected issues.
-
-Run:
+### AI-Powered Fix Suggestions
 
 ```bash
 repoguardian . --fix-ai
 ```
 
-The AI Fix Engine provides:
+The AI Fix Engine can provide:
 
 1. Problem description.
-2. Proposed security improvement.
+2. Suggested security improvement.
 3. Replacement Python code.
-4. Additional dependency information.
+4. Dependency considerations.
 5. Verification instructions.
 
-Example:
+### AI Patch Preview
 
 ```bash
-repoguardian example.py --fix-ai
+repoguardian . --patch-ai
 ```
 
-The AI Fix Engine currently processes up to five findings per request.
+Generates a structured patch proposal for review before applying changes.
 
-**Important:** Fix suggestions are proposals, not automatically applied patches. Review generated code, test it, and verify that it preserves the intended application behavior before using it.
-
-## Gemini model configuration
-
-You can optionally select a Gemini model using:
+### Controlled Patch Application
 
 ```bash
-export GEMINI_MODEL="your-supported-model"
+repoguardian . --apply-patch-ai
 ```
 
-If not specified, RepoGuardian uses its configured default model.
+The controlled patch workflow includes:
 
-## Security and privacy
+- Source-file integrity verification.
+- Patch validation.
+- Python syntax checking.
+- Explicit user approval.
+- Backup creation.
+- Atomic file replacement.
+- Best-effort rollback on failure.
 
-RepoGuardian is designed to perform static analysis without executing the target Python code.
+**Important:** Review all proposed changes and test the resulting application. Syntax validation does not guarantee semantic correctness or preserve every application behavior.
 
-However, optional AI features send prompts and relevant source context to Google's Gemini API.
+---
 
-Important considerations:
+## ⚙️ Technology Stack
 
-- Source context for hard-coded-secret findings (`RG-SEC001`) is withheld.
-- Other source context receives limited pattern-based redaction.
-- Redaction is not guaranteed to detect every secret.
-- Do not send confidential or proprietary source code to an external AI service unless you are authorized to do so.
-- Never include real API keys, passwords, or credentials in test files or public issues.
-- AI-generated replacement code must be reviewed and tested.
+| Technology | Purpose |
+|---|---|
+| Python | Core programming language |
+| AST | Static code analysis |
+| Regular Expressions | Pattern-based detection |
+| Google Gemini API | AI security explanations and fix suggestions |
+| Pytest | Automated testing |
+| Ruff | Code quality and linting |
+| Git & GitHub | Version control and collaboration |
+| GitHub Actions | Continuous integration |
 
-RepoGuardian does not automatically modify source files.
+---
 
-## Development and testing
+## 📦 Installation
 
-Install development dependencies:
+### Requirements
+
+- Python 3.10 or newer
+- Git
+- Internet connection for installation and optional Gemini AI features
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Xhkbasharat/RepoGuardian-AI.git
+```
+
+### 2. Enter the project directory
+
+```bash
+cd RepoGuardian-AI
+```
+
+### 3. Create a virtual environment
+
+```bash
+python -m venv .venv
+```
+
+### 4. Activate the environment
+
+**Linux / macOS**
+
+```bash
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+### 5. Install dependencies
 
 ```bash
 python -m pip install -e ".[dev]"
 ```
 
-Run lint checks:
+---
+
+## 🛠️ Usage Guide
+
+### Scan the current directory
 
 ```bash
-ruff check .
+repoguardian .
 ```
 
-Run tests:
+### Scan a Python file
+
+```bash
+repoguardian example.py
+```
+
+### Scan a specific directory
+
+```bash
+repoguardian ./src
+```
+
+### Generate a JSON report
+
+```bash
+repoguardian . --format json
+```
+
+### Generate a Markdown report
+
+```bash
+repoguardian . --format markdown
+```
+
+### Save a report
+
+```bash
+repoguardian . --format markdown --output report.md
+```
+
+### Filter high-severity findings
+
+```bash
+repoguardian . --severity HIGH
+```
+
+Other supported severity levels:
+
+```bash
+repoguardian . --severity MEDIUM
+repoguardian . --severity LOW
+```
+
+---
+
+## 🔑 Gemini API Configuration
+
+AI-powered features require a Google Gemini API key.
+
+### 1. Obtain an API key
+
+Get your API key from:
+
+https://aistudio.google.com/apikey
+
+### 2. Configure the environment variable
+
+**Linux / macOS**
+
+```bash
+export GEMINI_API_KEY="your-api-key"
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:GEMINI_API_KEY="your-api-key"
+```
+
+### 3. Optional model configuration
+
+```bash
+export GEMINI_MODEL="your-supported-model"
+```
+
+RepoGuardian-AI uses its configured default model when no override is supplied.
+
+**Security warning:** Never hardcode API keys or commit credentials to GitHub.
+
+---
+
+## 🏗️ Project Architecture
+
+```text
+RepoGuardian-AI/
+│
+├── src/
+│   └── repoguardian/
+│       ├── __init__.py
+│       ├── cli.py
+│       ├── models.py
+│       ├── rules.py
+│       ├── scanner.py
+│       ├── report.py
+│       ├── ai_explainer.py
+│       ├── ai_fixer.py
+│       ├── patch_generator.py
+│       └── patch_applier.py
+│
+├── tests/
+│   ├── test_scanner.py
+│   ├── test_cli.py
+│   ├── test_ai_explainer.py
+│   ├── test_ai_fixer.py
+│   ├── test_patch_generator.py
+│   └── test_patch_applier.py
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── README.md
+├── pyproject.toml
+└── LICENSE
+```
+
+### Core Components
+
+- **Scanner:** Coordinates source-code scanning.
+- **Rules:** Contains vulnerability and code-quality detection logic.
+- **Models:** Defines structured finding and patch data.
+- **Report:** Generates scan reports.
+- **AI Explainer:** Provides Gemini-powered explanations.
+- **AI Fixer:** Generates suggested code fixes.
+- **Patch Generator:** Creates and validates structured patch proposals.
+- **Patch Applier:** Applies approved patches with integrity checks and backups.
+- **CLI:** Provides the command-line interface.
+
+---
+
+## 🧪 Testing and Code Quality
+
+RepoGuardian-AI includes an automated test suite.
+
+Run all tests:
 
 ```bash
 pytest -q
 ```
 
-## Current project status
+Run Ruff:
 
-- [x] Python static-analysis scanner
-- [x] Security detection rules
-- [x] Text, JSON, and Markdown reports
-- [x] Severity filtering
-- [x] Google Gemini integration
-- [x] AI security explanations
-- [x] AI-proposed secure fixes
-- [x] Automated tests
-- [x] GitHub Actions CI
+```bash
+ruff check .
+```
 
-## Roadmap
+Check Git whitespace errors:
 
-- [ ] Configurable rule packs
-- [ ] SARIF output for GitHub Code Scanning
-- [ ] Pull request review workflow
-- [ ] Safer, reviewable patch generation
-- [ ] Additional programming language support
+```bash
+git diff --check
+```
 
-## Contributing
+### Current Validation Results
 
-Contributions, bug reports, and feature requests are welcome.
+| Validation | Result |
+|---|---|
+| Automated tests | 57 passed |
+| Ruff | All checks passed |
+| Git diff check | Passed |
+| GitHub push | Successful |
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+These results reflect the v0.3 development milestone.
 
-Please include tests for new detection rules and never submit real secrets or private source code in an issue.
+---
 
-## License
+## 🔐 Security and Privacy
 
-MIT License. See [LICENSE](LICENSE).
+RepoGuardian-AI is designed to analyze Python source code without executing the target program during static scanning.
+
+However, optional AI functionality sends prompts and relevant source context to Google's Gemini API.
+
+Important considerations:
+
+- Source context for RG-SEC001 findings is withheld.
+- Other source context receives limited pattern-based redaction.
+- Redaction cannot guarantee detection of every secret.
+- Do not submit confidential or proprietary source code to an external AI service unless authorized.
+- AI-generated code must be reviewed and tested.
+- Static analysis cannot guarantee that every vulnerability will be detected.
+
+Controlled patch application includes safety checks, but it is not a substitute for source control, backups, code review, and application testing.
+
+---
+
+## 🗺️ Roadmap
+
+Future development opportunities include:
+
+- [ ] Additional security detection rules.
+- [ ] Improved import-alias and data-flow analysis.
+- [ ] Configurable security rule packs.
+- [ ] SARIF report support.
+- [ ] GitHub Code Scanning integration.
+- [ ] Pull request security review.
+- [ ] Improved false-positive reduction.
+- [ ] Expanded test coverage.
+- [ ] Additional programming language support.
+
+---
+
+## 🤝 Contributing
+
+Contributions, suggestions, bug reports, and feature requests are welcome.
+
+If you want to contribute:
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement your changes.
+4. Add appropriate tests.
+5. Run the test suite and Ruff.
+6. Submit a pull request.
+
+Please never include real credentials, private API keys, or confidential source code in public issues or test files.
+
+---
+
+## 📄 License
+
+This project is distributed under the MIT License.
+
+See the [LICENSE](LICENSE) file for details.
+
+---
+
+## 👨‍💻 Project
+
+**RepoGuardian-AI**
+
+Developed by **Xhkbasharat**
+
+GitHub Repository:
+
+https://github.com/Xhkbasharat/RepoGuardian-AI
+
+---
+
+<p align="center">
+  <strong>Secure Code. Smarter Analysis. Safer Development.</strong>
+</p>
+
+<p align="center">
+  ⭐ If you find RepoGuardian-AI useful, consider starring the repository!
+</p>
