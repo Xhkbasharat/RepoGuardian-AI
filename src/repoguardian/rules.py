@@ -213,6 +213,22 @@ class RuleVisitor(ast.NodeVisitor):
                 "Use ssl.create_default_context() to verify TLS certificates.",
             )
 
+        # RG-SEC010: Insecure cryptographic algorithms
+        insecure_ciphers = {"DES", "ARC4", "Blowfish", "CAST", "IDEA"}
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "new"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in insecure_ciphers
+        ):
+            self.add_finding(
+                "RG-SEC010",
+                "HIGH",
+                "Use of a weak or deprecated encryption algorithm detected",
+                node.lineno,
+                "Use a modern authenticated encryption algorithm such as AES-GCM.",
+            )
+
         # RG-SEC004: Weak hashing
         if (
             isinstance(node.func, ast.Attribute)

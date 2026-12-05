@@ -308,3 +308,38 @@ def test_ignores_jwt_placeholder(tmp_path):
     _, findings = scan(file_path)
 
     assert not any(f.rule_id == "RG-SEC009" for f in findings)
+
+def test_detects_des_encryption(tmp_path):
+    file_path = tmp_path / "crypto_test.py"
+    file_path.write_text(
+        "from Crypto.Cipher import DES\n"
+        "cipher = DES.new(key, DES.MODE_ECB)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC010" for f in findings)
+
+
+def test_detects_arc4_encryption(tmp_path):
+    file_path = tmp_path / "crypto_test.py"
+    file_path.write_text(
+        "from Crypto.Cipher import ARC4\n"
+        "cipher = ARC4.new(key)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC010" for f in findings)
+
+
+def test_ignores_aes_encryption(tmp_path):
+    file_path = tmp_path / "crypto_test.py"
+    file_path.write_text(
+        "from Crypto.Cipher import AES\n"
+        "cipher = AES.new(key, AES.MODE_GCM)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC010" for f in findings)
