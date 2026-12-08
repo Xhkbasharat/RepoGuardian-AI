@@ -343,3 +343,39 @@ def test_ignores_aes_encryption(tmp_path):
     _, findings = scan(file_path)
 
     assert not any(f.rule_id == "RG-SEC010" for f in findings)
+
+
+def test_detects_direct_sha256_password_hashing(tmp_path):
+    file_path = tmp_path / "password_test.py"
+    file_path.write_text(
+        "import hashlib\n"
+        "password_hash = hashlib.sha256(password.encode()).hexdigest()\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC011" for f in findings)
+
+
+def test_detects_direct_sha512_password_hashing(tmp_path):
+    file_path = tmp_path / "password_test.py"
+    file_path.write_text(
+        "import hashlib\n"
+        "password_hash = hashlib.sha512(password.encode()).hexdigest()\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC011" for f in findings)
+
+
+def test_ignores_sha256_for_non_password_data(tmp_path):
+    file_path = tmp_path / "hash_test.py"
+    file_path.write_text(
+        "import hashlib\n"
+        "file_hash = hashlib.sha256(file_contents).hexdigest()\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC011" for f in findings)

@@ -229,6 +229,37 @@ class RuleVisitor(ast.NodeVisitor):
                 "Use a modern authenticated encryption algorithm such as AES-GCM.",
             )
 
+        # RG-SEC011: Weak password hashing
+        password_names = {
+            "password",
+            "passwd",
+            "user_password",
+            "password_hash",
+            "pwd",
+        }
+
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"sha256", "sha512"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "hashlib"
+            and node.args
+        ):
+            password_input = any(
+                isinstance(child, ast.Name)
+                and child.id.lower() in password_names
+                for child in ast.walk(node.args[0])
+            )
+
+            if password_input:
+                self.add_finding(
+                    "RG-SEC011",
+                    "HIGH",
+                    "Fast general-purpose hashing used for password storage",
+                    node.lineno,
+                    "Use Argon2id, scrypt, bcrypt, or PBKDF2 with an appropriate work factor and unique salt.",
+                )
+
         # RG-SEC004: Weak hashing
         if (
             isinstance(node.func, ast.Attribute)
