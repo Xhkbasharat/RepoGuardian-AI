@@ -379,3 +379,27 @@ def test_ignores_sha256_for_non_password_data(tmp_path):
     _, findings = scan(file_path)
 
     assert not any(f.rule_id == "RG-SEC011" for f in findings)
+
+
+def test_detects_random_password_reset_token(tmp_path):
+    file_path = tmp_path / "random_test.py"
+    file_path.write_text(
+        "import random\n"
+        "reset_token = random.randint(100000, 999999)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert any(f.rule_id == "RG-SEC012" for f in findings)
+
+
+def test_ignores_random_number_for_game_score(tmp_path):
+    file_path = tmp_path / "game_test.py"
+    file_path.write_text(
+        "import random\n"
+        "game_score = random.randint(1, 100)\n"
+    )
+
+    _, findings = scan(file_path)
+
+    assert not any(f.rule_id == "RG-SEC012" for f in findings)

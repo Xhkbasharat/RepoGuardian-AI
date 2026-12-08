@@ -121,6 +121,53 @@ class RuleVisitor(ast.NodeVisitor):
                 if isinstance(target, ast.Name):
                     self.path_variables.add(target.id)
 
+        # RG-SEC012: Insecure random number generation
+        security_names = {
+            "token",
+            "reset_token",
+            "password_reset_token",
+            "auth_token",
+            "access_token",
+            "refresh_token",
+            "session_token",
+            "api_token",
+            "csrf_token",
+            "secret",
+            "secret_key",
+            "verification_code",
+            "otp",
+        }
+
+        random_functions = {
+            "randint",
+            "randrange",
+            "choice",
+            "random",
+        }
+
+        sensitive_target = any(
+            isinstance(target, ast.Name)
+            and target.id.lower() in security_names
+            for target in node.targets
+        )
+
+        if sensitive_target:
+            for child in ast.walk(value):
+                if (
+                    isinstance(child, ast.Call)
+                    and isinstance(child.func, ast.Attribute)
+                    and child.func.attr in random_functions
+                    and isinstance(child.func.value, ast.Name)
+                    and child.func.value.id == "random"
+                ):
+                    self.add_finding(
+                        "RG-SEC012",
+                        "HIGH",
+                        "Insecure random number generation used for a security-sensitive value",
+                        child.lineno,
+                        "Use Python's secrets module for security-sensitive tokens, codes, and secrets.",
+                    )
+
         self.generic_visit(node)
 
     def visit_Call(self, node):
